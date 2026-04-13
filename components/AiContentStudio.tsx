@@ -5,20 +5,21 @@ import ContentEditor from './ContentEditor'
 import { textToHtml } from '@/lib/html'
 import type { ContentPlatform, LengthOption, ToneOption } from '@/lib/prompt-builder'
 
+// This file contains the main React component for the AI Content Studio, which includes the form for inputting generation parameters, the logic for calling the API, and the integration with the ContentEditor component. It also handles saving drafts to local storage, copying content to clipboard, and downloading content as a text file. The UI is designed to be simple and user-friendly, making it easy to generate and edit content in one place.
 const STORAGE_KEY = 'ai-content-editor:last-draft'
 
+// These options are defined in lib/prompt-builder.ts and repeated here for ease of use in the select dropdowns. In a larger app, you might want to centralize these options in a shared constants file or fetch them from an API.
 const platformOptions: Array<{ value: ContentPlatform; label: string }> = [
   { value: 'linkedin', label: 'LinkedIn' },
   { value: 'instagram', label: 'Instagram' },
   { value: 'youtube', label: 'YouTube' },
   { value: 'website', label: 'Website' },
   { value: 'facebook', label: 'Facebook' },
-  { value: 'twitter', label: 'X / Twitter' },
-]
-
+  { value: 'twitter', label: 'X / Twitter' }]
 const toneOptions: ToneOption[] = ['professional', 'casual', 'engaging', 'persuasive', 'friendly']
 const lengthOptions: LengthOption[] = ['short', 'medium', 'long']
 
+// Define a TypeScript type for the draft snapshot, which includes all the relevant fields that describe the content generation request and the resulting editor HTML. This type is used for saving and loading drafts from local storage.
 type DraftSnapshot = {
   platform: ContentPlatform
   tone: ToneOption
@@ -28,12 +29,14 @@ type DraftSnapshot = {
   editorHtml: string
 }
 
+// Utility function to convert HTML content from the editor into plain text, which is useful for copying to clipboard or downloading as a .txt file.
 function htmlToPlainText(html: string) {
   if (typeof window === 'undefined') return html
   const doc = new DOMParser().parseFromString(html, 'text/html')
   return (doc.body.textContent || '').trim()
 }
 
+// Utility function to trigger a download of a text file with the given filename and content. It creates a Blob from the content, generates a temporary URL, and programmatically clicks an anchor element to start the download.
 function downloadTextFile(filename: string, content: string) {
   const blob = new Blob([content], { type: 'text/plain;charset=utf-8' })
   const url = URL.createObjectURL(blob)
@@ -44,6 +47,7 @@ function downloadTextFile(filename: string, content: string) {
   URL.revokeObjectURL(url)
 }
 
+// The main component that ties everything together: it manages the state for the prompt inputs, handles API calls to generate content, and renders the ContentEditor with the generated HTML.
 export default function AiContentStudio() {
   const [platform, setPlatform] = useState<ContentPlatform>('linkedin')
   const [tone, setTone] = useState<ToneOption>('professional')
@@ -57,6 +61,7 @@ export default function AiContentStudio() {
   const [error, setError] = useState('')
   const [success, setSuccess] = useState('')
 
+  // Runs once on component mount to load any saved draft from local storage, allowing users to continue where they left off if they refresh or return later.
   useEffect(() => {
     try {
       const raw = localStorage.getItem(STORAGE_KEY)
@@ -73,8 +78,10 @@ export default function AiContentStudio() {
     }
   }, [])
 
+  // Keep a plain text version of the editor content for easy copying and downloading
   const plainText = useMemo(() => htmlToPlainText(editorHtml), [editorHtml])
 
+  // This function handles the main content generation flow: validating input, calling the API, and updating the editor with the result.
   async function handleGenerate() {
     if (!prompt.trim()) {
       setError('Please enter what you want the model to write.')
@@ -101,6 +108,7 @@ export default function AiContentStudio() {
         }),
       })
 
+      // The API is expected to return a JSON object with either a 'content' field containing the generated text or an 'error' field with an error message. We handle both cases accordingly.
       const data = (await response.json()) as { content?: string; error?: string }
 
       if (!response.ok) {
@@ -109,8 +117,9 @@ export default function AiContentStudio() {
 
       setEditorHtml(textToHtml(data.content || ''))
       setSuccess('Draft generated. You can now edit it directly in the editor.')
+
     } catch (err) {
-      const message = err instanceof Error ? err.message : 'Something went wrong.'
+      const message = err instanceof Error ? err.message : 'Content generation failed. Please try again. If the issue persists, check your OpenAI API key and usage limits.'
       setError(message)
       setSuccess('')
     } finally {
@@ -118,6 +127,7 @@ export default function AiContentStudio() {
     }
   }
 
+  // This function saves the current state of the draft, including all input fields and the editor content, to local storage. This allows users to preserve their work and return to it later, even if they refresh the page.
   function handleSaveDraft() {
     const payload: DraftSnapshot = {
       platform,
@@ -128,22 +138,26 @@ export default function AiContentStudio() {
       editorHtml,
     }
 
+    // Save the payload as a JSON string in local storage under the defined STORAGE_KEY. This allows the draft to be retrieved later when the component mounts.
     localStorage.setItem(STORAGE_KEY, JSON.stringify(payload))
-    setSuccess('Draft saved locally in your browser.')
+    setSuccess('Draft saved locally in your browser. You can refresh the page or come back later to find it here.')
     setError('')
   }
 
+  // This function attempts to copy the plain text version of the editor content to the user's clipboard. It uses the modern Clipboard API, which may not be supported in all browsers, so we handle potential errors gracefully and provide user feedback.
   async function handleCopy() {
     try {
       await navigator.clipboard.writeText(plainText)
-      setSuccess('Copied the current editor text to your clipboard.')
+      setSuccess('Text copied!')
       setError('')
+
     } catch {
-      setError('Unable to copy to clipboard in this browser.')
+      setError('Unable to copy to clipboard in this browser. Please try copying manually. If the issue persists, check your browser permissions and settings.')
       setSuccess('')
     }
   }
 
+  // This function triggers a download of the current editor content as a .txt file. It generates a filename based on the selected platform and the current date, and uses the downloadTextFile utility to create and download the file.
   function handleDownload() {
     const slug = `${platform}-content-${new Date().toISOString().slice(0, 10)}.txt`
     downloadTextFile(slug, plainText)
@@ -151,6 +165,7 @@ export default function AiContentStudio() {
     setError('')
   }
 
+  // This function clears the editor content and resets it to a default state. It also provides user feedback that the editor has been cleared, allowing them to start fresh if they wish.
   function handleClear() {
     setEditorHtml('<p></p>')
     setSuccess('Editor cleared.')
